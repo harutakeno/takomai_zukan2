@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#166534" />
+  <title>たこまい生き物図鑑 | 多古米グランプリ連動プロトタイプ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: Inter, 'Noto Sans JP', sans-serif; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display:none; }
+    .no-scrollbar { scrollbar-width:none; -ms-overflow-style:none; }
+    .silhouette-svg { filter: brightness(0) saturate(100%) opacity(.82); }
+    @keyframes popIn { from { transform:scale(.96) translateY(8px); opacity:0 } to { transform:scale(1); opacity:1 } }
+    .animate-pop-in { animation:popIn .2s ease-out; }
+    button:focus-visible { outline:3px solid #86efac; outline-offset:3px; }
+  </style>
+</head>
+<body class="bg-stone-200 text-stone-800 min-h-screen">
+  <main id="app-root" class="min-h-screen w-full flex justify-center"></main>
+  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm items-end sm:items-center justify-center p-0 sm:p-4"></div>
+  <div id="toast-root" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-[60] bg-stone-900 text-white text-sm font-bold rounded-full px-5 py-3 shadow-xl"></div>
+
+<script>
+const creatures = [
+  { id:'tonosamagaeru', name:'トノサマガエル', category:'両生類', rarity:'★★★', habitat:'田んぼ・水辺', season:'春〜秋', description:'水田やその周辺で見られるカエル。背中の模様や体の大きさには個体差があります。', trivia:'田んぼは、カエルにとって餌場や繁殖場所になる大切な環境です。', color:'#22c55e' },
+  { id:'amagaeru', name:'ニホンアマガエル', category:'両生類', rarity:'★★', habitat:'田んぼ・草むら・樹木', season:'春〜秋', description:'小型で、指先に吸盤を持つカエル。周囲の環境に合わせて体色が変わることがあります。', trivia:'雨が近づくと鳴くことがあるため、「雨蛙」と呼ばれます。', color:'#84cc16' },
+  { id:'medaka', name:'メダカ', category:'魚類', rarity:'★★', habitat:'水路・田んぼ', season:'春〜秋', description:'流れのゆるやかな水辺にすむ小さな魚。水面近くを泳ぎ、昆虫などを食べます。', trivia:'水田と水路がつながることで、メダカが移動できる環境が生まれます。', color:'#f97316' },
+  { id:'taikouchi', name:'タイコウチ', category:'水生昆虫', rarity:'★★★★', habitat:'田んぼ・池・水路', season:'春〜秋', description:'水中で暮らすカメムシの仲間。細長い呼吸管を水面に出して呼吸します。', trivia:'前脚で獲物を捕らえる、水辺の捕食者です。', color:'#92400e' },
+  { id:'kabutoebi', name:'カブトエビ', category:'甲殻類', rarity:'★★★★', habitat:'田んぼ', season:'初夏〜夏', description:'田んぼに水が張られる時期に見られる小さな甲殻類。背中に丸い甲羅のような殻があります。', trivia:'田んぼの土をかき混ぜるように動き、雑草の発生を抑える働きも期待されています。', color:'#a16207' }
+];
+
+const state = { page:'home', discovered:loadFound(), selected:null, toastTimer:null };
+function loadFound(){ try { return JSON.parse(localStorage.getItem('takomai-found') || '[]'); } catch(e) { return []; } }
+function saveFound(){ try { localStorage.setItem('takomai-found', JSON.stringify(state.discovered)); } catch(e) {} }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function creatureSvg(id, silhouette=false, size='w-24 h-24'){
+  const filter = silhouette ? 'style="filter:brightness(0) saturate(100%) opacity(.82)"' : '';
+  let art = '';
+  if(id==='tonosamagaeru') art = `<path d="M22 65Q10 75 18 85L32 82M78 65Q90 75 82 85L68 82" fill="none" stroke="#15803d" stroke-width="7" stroke-linecap="round"/><ellipse cx="50" cy="58" rx="26" ry="24" fill="#22c55e"/><path d="M50 35v45" stroke="#dcfce7" stroke-width="3"/><circle cx="38" cy="55" r="3.5" fill="#14532d"/><circle cx="62" cy="55" r="3.5" fill="#14532d"/><circle cx="37" cy="34" r="8" fill="#22c55e"/><circle cx="63" cy="34" r="8" fill="#22c55e"/><circle cx="37" cy="33" r="4.5" fill="#fef08a"/><circle cx="63" cy="33" r="4.5" fill="#fef08a"/><circle cx="37" cy="33" r="2" fill="#0f172a"/><circle cx="63" cy="33" r="2" fill="#0f172a"/>`;
+  if(id==='amagaeru') art = `<ellipse cx="50" cy="58" rx="22" ry="20" fill="#84cc16"/><path d="M28 42l12 4m32-4-12 4" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/><circle cx="38" cy="37" r="7" fill="#84cc16"/><circle cx="62" cy="37" r="7" fill="#84cc16"/><circle cx="38" cy="36" r="4" fill="#facc15"/><circle cx="62" cy="36" r="4" fill="#facc15"/><circle cx="38" cy="36" r="2" fill="#0f172a"/><circle cx="62" cy="36" r="2" fill="#0f172a"/><path d="M33 62l-6 15m40-15 6 15" stroke="#84cc16" stroke-width="5" stroke-linecap="round"/>`;
+  if(id==='medaka') art = `<path d="M72 50l20-13v26z" fill="#fdba74"/><path d="M57 41l13-11 2 14z" fill="#fb923c"/><ellipse cx="45" cy="50" rx="31" ry="12" fill="#f97316"/><ellipse cx="45" cy="53" rx="27" ry="6" fill="#ffedd5"/><circle cx="23" cy="48" r="4" fill="white"/><circle cx="23" cy="48" r="2" fill="#0f172a"/>`;
+  if(id==='taikouchi') art = `<path d="M50 65v29M38 34Q22 24 34 14l9 8m19 12Q78 24 66 14l-9 8M35 45L18 52m47-7 17 7M37 56L20 70m43-14 17 14" fill="none" stroke="#78350f" stroke-width="4" stroke-linecap="round"/><ellipse cx="50" cy="48" rx="15" ry="21" fill="#92400e"/><circle cx="50" cy="27" r="6" fill="#78350f"/>`;
+  if(id==='kabutoebi') art = `<ellipse cx="49" cy="50" rx="28" ry="34" fill="#d6a34a" stroke="#854d0e" stroke-width="3"/><path d="M25 37q24 8 48 0M22 48q27 9 54 0M25 59q24 8 48 0M35 75l-10 14m20-12-5 15m18-15 5 15m7-17 10 14" fill="none" stroke="#854d0e" stroke-width="2.5" stroke-linecap="round"/><circle cx="39" cy="28" r="3" fill="#292524"/><circle cx="59" cy="28" r="3" fill="#292524"/>`;
+  return `<svg viewBox="0 0 100 100" class="${size} shrink-0" ${filter} aria-hidden="true">${art}</svg>`;
+}
+function icon(name){ return ({home:'⌂',book:'▤',camera:'◎',trophy:'♜'})[name] || '•'; }
+function foundCount(){ return state.discovered.length; }
+function nav(){
+  return `<nav class="sticky bottom-0 z-20 bg-white/95 border-t border-stone-200 grid grid-cols-4 px-2 py-2">
+    ${[['home','ホーム','⌂'],['book','図鑑','▤'],['discover','発見','◎'],['ranking','記録','♜']].map(([id,label,ic])=>`<button onclick="go('${id}')" class="rounded-xl py-2 flex flex-col items-center gap-1 ${state.page===id?'text-green-800 bg-green-50':'text-stone-400'}"><span class="text-xl leading-5">${ic}</span><span class="text-[10px] font-black">${label}</span></button>`).join('')}
+  </nav>`;
+}
+function shell(content){
+  return `<div class="w-full max-w-md min-h-screen sm:min-h-[820px] sm:my-5 sm:rounded-[2rem] sm:overflow-hidden bg-[#fafaf7] shadow-2xl flex flex-col">
+    <header class="bg-green-800 text-white px-5 pt-5 pb-4">
+      <div class="flex justify-between items-center"><div><p class="text-[10px] font-black tracking-[.22em] text-green-200">TAKOMAI FIELD GUIDE</p><h1 class="text-xl font-black tracking-tight">たこまい生き物図鑑</h1></div><div class="rounded-2xl bg-white/15 px-3 py-2 text-center"><div class="text-lg font-black">${foundCount()}<span class="text-xs">/${creatures.length}</span></div><div class="text-[9px] font-bold text-green-100">発見した数</div></div></div>
+    </header>
+    <section class="flex-1 pb-3">${content}</section>${nav()}
+  </div>`;
+}
+function creatureCard(c){
+  const found=state.discovered.includes(c.id);
+  return `<button onclick="openCreature('${c.id}')" class="text-left bg-white border border-stone-200 rounded-2xl p-3 shadow-sm active:scale-[.98] transition">
+    <div class="relative rounded-xl bg-stone-100 flex items-center justify-center h-28 mb-2">${creatureSvg(c.id,!found,'w-20 h-20')}<span class="absolute top-2 right-2 text-[9px] font-black rounded-full px-2 py-1 ${found?'bg-green-100 text-green-800':'bg-stone-200 text-stone-500'}">${found?'発見済み':'未発見'}</span></div>
+    <div class="font-black text-sm">${found?c.name:'？？？？？'}</div><div class="text-[10px] text-stone-400 mt-1">${found?c.category:'発見して図鑑に登録しよう'}</div>
+  </button>`;
+}
+function homePage(){
+  return `<div class="p-5 space-y-5">
+    <div class="rounded-3xl overflow-hidden bg-gradient-to-br from-lime-100 to-emerald-200 p-5 relative">
+      <div class="relative z-10 max-w-[78%]"><p class="text-xs font-black text-green-800">多古町の田んぼを探検しよう！</p><h2 class="text-2xl font-black leading-tight mt-2">田んぼの小さな<br>仲間を見つけよう。</h2><p class="text-xs text-green-900/70 mt-3 leading-relaxed">身近な水辺には、いろいろな生き物が暮らしているよ。</p><button onclick="go('discover')" class="mt-4 bg-green-800 text-white rounded-full px-4 py-2 text-xs font-black shadow">生き物を探す →</button></div>
+      <div class="absolute -right-2 bottom-1 opacity-90">${creatureSvg('tonosamagaeru',false,'w-36 h-36')}</div>
+    </div>
+    <div><div class="flex justify-between items-end mb-3"><h3 class="font-black text-lg">図鑑の進みぐあい</h3><span class="text-xs text-green-800 font-black">${Math.round(foundCount()/creatures.length*100)}%</span></div><div class="h-3 bg-stone-200 rounded-full overflow-hidden"><div class="h-full bg-green-600 rounded-full transition-all" style="width:${foundCount()/creatures.length*100}%"></div></div><p class="text-[10px] text-stone-400 mt-2">${creatures.length}種類の生き物を見つけてみよう！</p></div>
+    <div><div class="flex justify-between items-center mb-3"><h3 class="font-black text-lg">生き物図鑑</h3><button onclick="go('book')" class="text-xs text-green-800 font-black">すべて見る →</button></div><div class="grid grid-cols-2 gap-3">${creatures.slice(0,2).map(creatureCard).join('')}</div></div>
+    <p class="text-[10px] text-stone-400 text-center leading-relaxed">※このアプリは多古米グランプリ連動企画のプロトタイプです。</p>
+  </div>`;
+}
+function bookPage(){
+  return `<div class="p-5"><div class="mb-4"><p class="text-[10px] text-green-700 font-black tracking-widest">CREATURE COLLECTION</p><h2 class="text-xl font-black">生き物図鑑</h2><p class="text-xs text-stone-400 mt-1">見つけた生き物はカラーで表示されるよ。</p></div><div class="grid grid-cols-2 gap-3">${creatures.map(creatureCard).join('')}</div></div>`;
+}
+function discoverPage(){
+  return `<div class="p-5 space-y-4">
+    <div><p class="text-[10px] text-green-700 font-black tracking-widest">FIELD SCANNER</p><h2 class="text-xl font-black">生き物を発見しよう</h2><p class="text-xs text-stone-400 mt-1">見つけた生き物を選んで、図鑑に登録してみよう。</p></div>
+    <div class="rounded-3xl bg-stone-900 text-white p-5 text-center">
+      <div class="mx-auto w-36 h-36 rounded-2xl border-2 border-dashed border-green-400/70 flex items-center justify-center mb-4 bg-white/5">${creatureSvg('medaka',false,'w-24 h-24')}</div>
+      <div class="font-black">フィールド発見モード</div><p class="text-xs text-stone-300 mt-2 leading-relaxed">実際に見つけた生き物を下から選択して登録しよう。</p>
+    </div>
+    <div class="space-y-2">${creatures.map(c=>`<div class="flex items-center gap-3 bg-white border border-stone-200 rounded-2xl p-3">${creatureSvg(c.id,state.discovered.includes(c.id),'w-12 h-12')}<div class="flex-1"><div class="text-sm font-black">${c.name}</div><div class="text-[10px] text-stone-400">${c.habitat}</div></div><button onclick="discover('${c.id}')" class="text-xs font-black rounded-full px-3 py-2 ${state.discovered.includes(c.id)?'bg-green-100 text-green-800':'bg-green-800 text-white'}">${state.discovered.includes(c.id)?'登録済み':'発見！'}</button></div>`).join('')}</div>
+    <p class="text-[10px] text-stone-400 leading-relaxed">※現在は動作確認用の登録機能です。カメラによる自動判定機能は含まれていません。</p>
+  </div>`;
+}
+function rankingPage(){
+  const rows=creatures.filter(c=>state.discovered.includes(c.id));
+  return `<div class="p-5 space-y-4"><div><p class="text-[10px] text-green-700 font-black tracking-widest">MY FIELD RECORD</p><h2 class="text-xl font-black">発見の記録</h2><p class="text-xs text-stone-400 mt-1">この端末に保存された発見記録だよ。</p></div>
+    <div class="rounded-3xl bg-green-800 text-white p-5"><div class="text-xs text-green-100 font-bold">発見した生き物</div><div class="text-4xl font-black mt-1">${foundCount()}<span class="text-base"> / ${creatures.length} 種類</span></div><div class="h-2 bg-white/20 rounded-full mt-4 overflow-hidden"><div class="h-full bg-lime-300" style="width:${foundCount()/creatures.length*100}%"></div></div></div>
+    ${rows.length?`<div class="space-y-2">${rows.map(c=>`<button onclick="openCreature('${c.id}')" class="w-full flex items-center gap-3 bg-white rounded-2xl border border-stone-200 p-3 text-left">${creatureSvg(c.id,false,'w-12 h-12')}<div><div class="font-black text-sm">${c.name}</div><div class="text-[10px] text-stone-400">${c.category}</div></div><span class="ml-auto text-green-700">✓</span></button>`).join('')}</div>`:`<div class="bg-white rounded-2xl p-6 text-center text-sm text-stone-400">まだ発見記録がないよ。<br>生き物を探しに行こう！</div>`}
+    <button onclick="resetFound()" class="w-full border border-stone-300 text-stone-500 rounded-xl py-3 text-xs font-bold">発見記録をリセット</button>
+  </div>`;
+}
+function render(){
+  const pages={home:homePage,book:bookPage,discover:discoverPage,ranking:rankingPage};
+  document.getElementById('app-root').innerHTML=shell(pages[state.page]());
+}
+function go(page){ state.page=page; render(); window.scrollTo({top:0,behavior:'smooth'}); }
+function toast(message){
+  const el=document.getElementById('toast-root'); el.textContent=message; el.classList.remove('hidden');
+  clearTimeout(state.toastTimer); state.toastTimer=setTimeout(()=>el.classList.add('hidden'),2200);
+}
+function discover(id){
+  if(!state.discovered.includes(id)){ state.discovered.push(id); saveFound(); render(); toast('図鑑に登録したよ！'); }
+  else toast('この生き物は登録済みだよ');
+}
+function resetFound(){ if(confirm('発見記録をすべてリセットしますか？')){state.discovered=[];saveFound();render();toast('記録をリセットしたよ');} }
+function openCreature(id){
+  const c=creatures.find(x=>x.id===id); if(!c)return;
+  const found=state.discovered.includes(id);
+  const root=document.getElementById('modal-root');
+  root.className='fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4';
+  root.innerHTML=`<div class="animate-pop-in bg-[#fafaf7] w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[88vh] overflow-y-auto">
+    <div class="flex justify-between items-center"><span class="text-[10px] tracking-widest font-black text-green-700">CREATURE DETAIL</span><button onclick="closeModal()" class="w-9 h-9 rounded-full bg-stone-200 font-black">×</button></div>
+    <div class="rounded-2xl bg-stone-100 my-4 py-5 flex justify-center">${creatureSvg(c.id,!found,'w-36 h-36')}</div>
+    <div class="flex items-center gap-2"><h2 class="text-2xl font-black">${found?c.name:'？？？？？'}</h2><span class="text-[10px] bg-stone-200 rounded-full px-2 py-1">${found?'発見済み':'未発見'}</span></div>
+    <p class="text-xs text-stone-400 mt-2">${found?c.category:'発見すると名前が表示されるよ'}　・　レア度 ${c.rarity}</p>
+    ${found?`<div class="mt-5 space-y-4"><div><h3 class="text-xs font-black text-green-800 mb-1">特徴</h3><p class="text-sm leading-relaxed">${c.description}</p></div><div><h3 class="text-xs font-black text-green-800 mb-1">見られる場所</h3><p class="text-sm">${c.habitat}</p></div><div><h3 class="text-xs font-black text-green-800 mb-1">豆知識</h3><p class="text-sm leading-relaxed">${c.trivia}</p></div></div>`:`<p class="text-sm text-stone-500 mt-4">まだ発見していない生き物だよ。見つけたら「発見！」を押して登録しよう。</p><button onclick="discover('${c.id}');closeModal();" class="mt-4 w-full bg-green-800 text-white rounded-xl py-3 font-black text-sm">この生き物を発見！</button>`}
+    <button onclick="closeModal()" class="mt-5 w-full border border-stone-300 rounded-xl py-3 text-sm font-bold">閉じる</button>
+  </div>`;
+}
+function closeModal(){ const root=document.getElementById('modal-root'); root.className='hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-sm items-end sm:items-center justify-center p-0 sm:p-4'; root.innerHTML=''; }
+document.getElementById('modal-root').addEventListener('click',e=>{if(e.target.id==='modal-root')closeModal();});
+render();
+</script>
+</body>
+</html>
